@@ -1,0 +1,2 @@
+-keep class com.xgimi.airplay.AirPlayNativeBridge { *; }
+-keep interface com.xgimi.airplay.AirPlayNativeBridge$Callback { *; }

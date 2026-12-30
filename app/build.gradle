@@ -1,0 +1,68 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.xgimi.airplay'
+    compileSdk 35
+    ndkVersion '27.2.12479018'
+
+    defaultConfig {
+        applicationId "com.xgimi.airplay"
+        // Compatible with Mainland China XGIMI GMUI / INUI (Android 7.0+) and Android TV
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0.0"
+
+        ndk {
+            // XGIMI projectors typically use MTK/Amlogic/MStar ARMv7a or ARM64 SoCs
+            abiFilters 'armeabi-v7a', 'arm64-v8a'
+        }
+
+        externalNativeBuild {
+            cmake {
+                arguments "-DANDROID_STL=c++_static"
+                cFlags "-O3 -DANDROID_UXPLAY"
+                cppFlags "-O3"
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // Use debug signing by default for easy sideloading; replace with release keystore for distribution
+            signingConfig signingConfigs.debug
+        }
+        debug {
+            debuggable true
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    externalNativeBuild {
+        cmake {
+            path "src/main/cpp/CMakeLists.txt"
+            version "3.22.1"
+        }
+    }
+
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+}
+
+dependencies {
+    // Zero third-party Java/AndroidX dependencies by design:
+    // - Produces a tiny single-DEX APK (~3-5 MB with native libs)
+    // - No Google Play Services required (ideal for Mainland China XGIMI GMUI / INUI)
+    // - Compatible with older TV/projector ROMs that restrict multi-DEX loading
+}
