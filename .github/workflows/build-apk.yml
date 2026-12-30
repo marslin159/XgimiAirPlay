@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,28 +28,60 @@ jobs:
 
       - name: Install Android NDK and CMake
         run: |
-          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" \
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          echo "Using Android SDK: ${SDK_DIR}"
+          yes | "${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
             "ndk;27.2.12479018" \
             "cmake;3.22.1"
 
       - name: Fetch UxPlay, libplist, and build OpenSSL for Android NDK
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
         run: |
+          set -o pipefail
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          export ANDROID_NDK_HOME="${SDK_DIR}/ndk/27.2.12479018"
+          export ANDROID_NDK_ROOT="${ANDROID_NDK_HOME}"
           chmod +x scripts/setup_native_deps.sh
-          ./scripts/setup_native_deps.sh
+          ./scripts/setup_native_deps.sh 2>&1 | tee /tmp/ci-build.log
 
       - name: Build Debug & Release APKs
         run: |
-          gradle assembleDebug assembleRelease --no-daemon
+          set -o pipefail
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          export ANDROID_HOME="${SDK_DIR}"
+          export ANDROID_NDK_HOME="${SDK_DIR}/ndk/27.2.12479018"
+          gradle assembleDebug assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/ci-build.log
 
       - name: Verify native .so libraries are bundled in APK
         run: |
           unzip -l app/build/outputs/apk/release/app-release.apk | grep libxgimi_airplay.so
+          ls -lh app/build/outputs/apk/release/app-release.apk
 
-      - name: Upload APKs
+      - name: Post failure diagnostics to commit comment
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          LOG_TAIL="$(tail -n 120 /tmp/ci-build.log 2>/dev/null || echo 'No log captured')"
+          BODY="$(printf '### CI Build Failure Log\n```\n%s\n```' "${LOG_TAIL}")"
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/comments" -f body="${BODY}" || true
+
+      - name: Publish built APK to apk-builds branch
+        run: |
+          mkdir -p /tmp/apk-pub
+          cp app/build/outputs/apk/release/app-release.apk /tmp/apk-pub/XgimiAirPlay.apk
+          cp app/build/outputs/apk/debug/app-debug.apk /tmp/apk-pub/XgimiAirPlay-debug.apk
+          cd /tmp/apk-pub
+          git init -b apk-builds
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add XgimiAirPlay.apk XgimiAirPlay-debug.apk
+          git commit -m "Build XgimiAirPlay APK from ${GITHUB_SHA}"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin apk-builds
+
+      - name: Upload APKs as workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: XgimiAirPlay-APK
