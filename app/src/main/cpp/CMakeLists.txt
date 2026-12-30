@@ -115,6 +115,11 @@ target_compile_options(xgimi_airplay PRIVATE
 
 find_library(LOG_LIB log)
 
+target_link_options(xgimi_airplay PRIVATE
+    -Wl,-Bsymbolic
+    -Wl,--exclude-libs,ALL
+)
+
 target_link_libraries(xgimi_airplay
     plist_static
     openssl_ssl

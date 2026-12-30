@@ -73,8 +73,13 @@ build_openssl_abi() {
     rm -rf "${build_dir}"
     mkdir -p "${build_dir}" "${out_dir}"
     pushd "${build_dir}" >/dev/null
+    local extra_flags="-fPIC"
+    if [[ "${abi}" == "armeabi-v7a" ]]; then
+        extra_flags="-fPIC no-asm"
+    fi
     "${OPENSSL_SRC}/Configure" "${target}" \
         -D__ANDROID_API__=24 \
+        ${extra_flags} \
         no-shared no-tests no-ui-console \
         --prefix="${out_dir}" --openssldir="${out_dir}/ssl"
     make -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu || echo 4)" build_libs
